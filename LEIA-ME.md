@@ -34,10 +34,10 @@ O arquivo público é atualizado junto ao repositório e o Streamlit Cloud o lê
 
 - O JSON publicado é público: qualquer pessoa com acesso ao repositório ou ao app poderá ver os indicadores agregados e os rótulos de loja/franqueado. Não use este formato para informação cuja própria agregação seja confidencial.
 - O mapeamento privado é usado somente na geração local e não deve entrar no Git.
-- O JSON contém apenas totais por período, origem, dia, produto, região, loja e franqueado; não inclui registros individuais, CPF, telefone, CNPJ ou número de contrato.
+- O JSON contém apenas totais agregados por período, origem, dia, produto, região, UF, loja e franqueado; não inclui registros individuais, CPF, telefone, CNPJ ou número de contrato.
 - A origem é identificada pela coluna `Lead.numeroWhatsappOrigem` usando o mapeamento privado. Registros sem telefone, mas identificados como `agenda-mais` no CRM, são agrupados separadamente.
 - Para CPFs repetidos, a pessoa e seus registros ficam associados à origem de seu primeiro lead válido.
-- O filtro de franqueado limita as lojas disponíveis. Franqueado e loja, como produto e região, filtram os indicadores financeiros; leads e conversão respondem ao período e à origem.
+- O filtro de franqueado limita as lojas disponíveis. Franqueado, loja, produto, região e UF filtram os indicadores financeiros. Leads e conversão respondem ao período e à origem, porque o CRM não fornece UF.
 - Produção pós-lead exige `ic_producao = 1` e data do contrato ou `dt_referencia` igual ou posterior à data de entrada do primeiro lead. Quando `dt_referencia` é mensal, a ordem exata entre lead e produção dentro do mesmo mês não fica identificada. É uma associação temporal, não uma prova de causalidade.
 - Contratos são contados por `nu_contrato` distinto, região por UF, e o painel usa `vl_producao_total` quando o arquivo não traz `vl_liberado`.
 - “Sem produção pós-lead” não significa perda comercial confirmada.

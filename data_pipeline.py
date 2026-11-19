@@ -405,7 +405,7 @@ def _build_view(
         product = _empty_production_frame(["produto", "contratos", "valor_liberado"])
         region = _empty_production_frame(["regiao", "contratos", "valor_liberado"])
         scope = _empty_production_frame([
-            "data_entrada", "produto", "regiao", "franqueado", "loja_codigo", "loja",
+            "data_entrada", "produto", "regiao", "uf", "franqueado", "loja_codigo", "loja",
             "contratos", "valor_liberado",
         ])
     else:
@@ -423,7 +423,7 @@ def _build_view(
         )
         scope = (
             postlead_contracts.groupby(
-                ["_lead_date", "_product", "_region", "_franchise", "_store_code", "_store_name"],
+                ["_lead_date", "_product", "_region", "_uf", "_franchise", "_store_code", "_store_name"],
                 dropna=False,
             )
             .agg(contratos=("_contract_id", "nunique"), valor_liberado=("_released_value", "sum"))
@@ -432,6 +432,7 @@ def _build_view(
                 "_lead_date": "data_entrada",
                 "_product": "produto",
                 "_region": "regiao",
+                "_uf": "uf",
                 "_franchise": "franqueado",
                 "_store_code": "loja_codigo",
                 "_store_name": "loja",
@@ -601,6 +602,9 @@ def build_dashboard_data(
         )
         uf_column_name = "no_cliente_uf" if "no_cliente_uf" in production_columns else "sg_uf"
         uf_column = prepared_production.get(uf_column_name, pd.Series("", index=prepared_production.index))
+        prepared_production["_uf"] = (
+            uf_column.fillna("").astype(str).str.strip().str.upper().replace("", "Sem informação")
+        )
         prepared_production["_region"] = uf_column.map(_region_from_uf)
         effective = prepared_production[
             prepared_production["_is_production"]

@@ -91,6 +91,7 @@ if not scope.empty:
     scope = scope[scope["data_entrada"].between(selected_start, selected_end, inclusive="both")]
 product_options = sorted(scope["produto"].dropna().unique().tolist()) if not scope.empty else []
 region_options = sorted(scope["regiao"].dropna().unique().tolist()) if not scope.empty else []
+uf_options = sorted(scope["uf"].dropna().unique().tolist()) if not scope.empty else []
 store_dimension = view.store_options
 franchise_options = sorted(store_dimension["franqueado"].dropna().unique().tolist())
 selected_franchise = st.sidebar.selectbox("Franqueado", ["Todos", *franchise_options])
@@ -118,8 +119,10 @@ if st.session_state.get("store_filter", "Todas") not in {"Todas", *store_options
 selected_store = st.sidebar.selectbox("Loja", ["Todas", *store_options], key="store_filter")
 selected_product = st.sidebar.selectbox("Produto", ["Todos", *product_options])
 selected_region = st.sidebar.selectbox("Região do cliente", ["Todas", *region_options])
+selected_uf = st.sidebar.selectbox("UF do cliente", ["Todas", *uf_options])
 st.sidebar.caption(
-    "Período e origem atualizam toda a visão. Franqueado, loja, produto e região filtram a visão financeira."
+    "Período e origem atualizam toda a visão. Franqueado, loja, produto, região e UF filtram a visão financeira. "
+    "Leads e conversão não são filtrados por UF porque o CRM não informa esse campo."
 )
 
 scope = franchise_scope
@@ -130,6 +133,8 @@ if selected_product != "Todos":
     scope = scope[scope["produto"] == selected_product]
 if selected_region != "Todas":
     scope = scope[scope["regiao"] == selected_region]
+if selected_uf != "Todas":
+    scope = scope[scope["uf"] == selected_uf]
 
 daily_totals = {
     column: int(daily[column].sum()) if not daily.empty else 0
@@ -168,22 +173,22 @@ k3.metric(
 k4.metric(
     "Contratos",
     _fmt_int(contracts),
-    help="Total de contratos dentro do intervalo e dos filtros de origem, produto e região.",
+    help="Total de contratos dentro do intervalo e dos filtros financeiros selecionados, incluindo UF.",
 )
 k5.metric(
     "Valor total da produção",
     _fmt_brl(released),
-    help="Soma de vl_producao_total nos contratos considerados pelos filtros selecionados.",
+    help="Soma de vl_producao_total nos contratos considerados pelos filtros financeiros selecionados, incluindo UF.",
 )
 k6.metric(
     "Ticket médio de produção",
     _fmt_brl(ticket),
-    help="Valor total de produção dividido pela quantidade de contratos distintos considerados pelos filtros selecionados.",
+    help="Valor total de produção dividido pela quantidade de contratos distintos considerados pelos filtros financeiros selecionados, incluindo UF.",
 )
 
 st.info(
     f"Período selecionado: {selected_start:%d/%m/%Y} a {selected_end:%d/%m/%Y}. "
-    f"Origem selecionada: {selected_origin}. "
+    f"Origem selecionada: {selected_origin}. UF selecionada: {selected_uf}. "
     "A associação usa CPF e dt_referencia igual ou posterior ao primeiro lead. A referência é mensal, então não mostra a ordem exata entre lead e produção dentro do mesmo mês."
 )
 
