@@ -63,6 +63,7 @@ if not dashboard.period_start or not dashboard.period_end:
 available_origins = list(dashboard.views)
 selected_origin = st.sidebar.selectbox("Origem do lead", available_origins, index=0)
 view = select_view(dashboard, selected_origin)
+financial_available = view.kpis["contracts"] is not None
 
 period_start = pd.Timestamp(dashboard.period_start).date()
 period_end = pd.Timestamp(dashboard.period_end).date()
@@ -94,7 +95,9 @@ region_options = sorted(scope["regiao"].dropna().unique().tolist()) if not scope
 uf_options = sorted(scope["uf"].dropna().unique().tolist()) if not scope.empty else []
 store_dimension = view.store_options
 franchise_options = sorted(store_dimension["franqueado"].dropna().unique().tolist())
-selected_franchise = st.sidebar.selectbox("Franqueado", ["Todos", *franchise_options])
+if not financial_available:
+    franchise_options = []
+selected_franchise = st.sidebar.selectbox("Franqueado", ["Todos", *franchise_options], disabled=not financial_available)
 franchise_scope = (
     scope if selected_franchise == "Todos" else scope[scope["franqueado"] == selected_franchise]
 )
@@ -109,6 +112,8 @@ store_pairs = (
     if not store_dimension.empty
     else pd.DataFrame(columns=["loja_codigo", "loja"])
 )
+if not financial_available:
+    store_pairs = pd.DataFrame(columns=["loja_codigo", "loja"])
 store_labels = {
     f"{row.loja_codigo or 'Sem código'} — {row.loja}": str(row.loja_codigo)
     for row in store_pairs.itertuples(index=False)
@@ -116,13 +121,17 @@ store_labels = {
 store_options = list(store_labels)
 if st.session_state.get("store_filter", "Todas") not in {"Todas", *store_options}:
     st.session_state["store_filter"] = "Todas"
-selected_store = st.sidebar.selectbox("Loja", ["Todas", *store_options], key="store_filter")
-selected_product = st.sidebar.selectbox("Produto", ["Todos", *product_options])
-selected_region = st.sidebar.selectbox("Região do cliente", ["Todas", *region_options])
-selected_uf = st.sidebar.selectbox("UF do cliente", ["Todas", *uf_options])
+selected_store = st.sidebar.selectbox("Loja", ["Todas", *store_options], key="store_filter", disabled=not financial_available)
+selected_product = st.sidebar.selectbox("Produto", ["Todos", *product_options], disabled=not financial_available)
+selected_region = st.sidebar.selectbox("Região do cliente", ["Todas", *region_options], disabled=not financial_available)
+selected_uf = st.sidebar.selectbox("UF do cliente", ["Todas", *uf_options], disabled=not financial_available or not uf_options)
+if financial_available and not uf_options:
+    st.sidebar.caption("UF indisponível: a extração de produção atual não contém esse campo.")
+if not financial_available:
+    st.sidebar.caption("Contratos, valores e ticket médio indisponíveis: esta extração não contém número de contrato.")
 st.sidebar.caption(
     "Período e origem atualizam toda a visão. Franqueado, loja, produto, região e UF filtram a visão financeira. "
-    "Leads e conversão não são filtrados por UF porque o CRM não informa esse campo."
+    "Leads e conversão são associados por CPF; o CRM não informa UF."
 )
 
 scope = franchise_scope
@@ -148,7 +157,6 @@ if view.kpis["production_postlead_cpfs"] is not None:
     kpis["production_postlead_cpfs"] = daily_totals["cpfs_pos_lead"]
     kpis["conversion_rate"] = daily_totals["cpfs_pos_lead"] / max(daily_totals["unique_valid_cpfs"], 1)
 
-financial_available = view.kpis["contracts"] is not None
 contracts = int(scope["contratos"].sum()) if financial_available and not scope.empty else (0 if financial_available else None)
 released = float(scope["valor_liberado"].sum()) if financial_available and not scope.empty else (0.0 if financial_available else None)
 ticket = released / contracts if released is not None and contracts else (0.0 if financial_available else None)

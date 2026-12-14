@@ -359,6 +359,7 @@ def _build_view(
     matched_postlead: pd.DataFrame | None,
     origin_summary: pd.DataFrame,
     production_available: bool,
+    production_financial_available: bool,
     store_options: pd.DataFrame,
 ) -> DashboardView:
     lead_scope = leads if origin == ALL_ORIGINS else leads[leads["_origin"] == origin]
@@ -383,12 +384,17 @@ def _build_view(
         conversion_rate = postlead_cpfs / unique_valid if unique_valid else 0.0
         postlead_contracts = (
             postlead_scope[postlead_scope["_contract_id"].notna()].drop_duplicates("_contract_id")
-            if postlead_scope is not None
+            if postlead_scope is not None and production_financial_available
             else pd.DataFrame()
         )
-        contracts = int(postlead_contracts["_contract_id"].nunique())
-        released_value = float(postlead_contracts["_released_value"].sum())
-        average_ticket = released_value / contracts if contracts else 0.0
+        if production_financial_available:
+            contracts = int(postlead_contracts["_contract_id"].nunique())
+            released_value = float(postlead_contracts["_released_value"].sum())
+            average_ticket = released_value / contracts if contracts else 0.0
+        else:
+            contracts = None
+            released_value = None
+            average_ticket = None
 
     kpis = {
         "lead_records": int(len(lead_scope)),
@@ -401,7 +407,7 @@ def _build_view(
         "average_ticket": average_ticket,
     }
 
-    if not production_available or postlead_contracts.empty:
+    if not production_financial_available or postlead_contracts.empty:
         product = _empty_production_frame(["produto", "contratos", "valor_liberado"])
         region = _empty_production_frame(["regiao", "contratos", "valor_liberado"])
         scope = _empty_production_frame([
@@ -648,17 +654,21 @@ def build_dashboard_data(
             .reset_index()
             .rename(columns={"_lead_date": "data_entrada"})
         )
-        origin_contracts = matched_postlead[
-            matched_postlead["_contract_id"].notna() & matched_postlead["_lead_date"].notna()
-        ].drop_duplicates("_contract_id")
-        origin_finance = (
-            origin_contracts.groupby(["_origin", "_lead_date"], dropna=False)
-            .agg(contratos=("_contract_id", "nunique"), valor_liberado=("_released_value", "sum"))
-            .reset_index()
-            .rename(columns={"_lead_date": "data_entrada"})
-        )
         origin_summary = origin_summary.merge(origin_conversions, on=["_origin", "data_entrada"], how="outer")
-        origin_summary = origin_summary.merge(origin_finance, on=["_origin", "data_entrada"], how="outer")
+        if production is not None and "nu_contrato" in production.columns:
+            origin_contracts = matched_postlead[
+                matched_postlead["_contract_id"].notna() & matched_postlead["_lead_date"].notna()
+            ].drop_duplicates("_contract_id")
+            origin_finance = (
+                origin_contracts.groupby(["_origin", "_lead_date"], dropna=False)
+                .agg(contratos=("_contract_id", "nunique"), valor_liberado=("_released_value", "sum"))
+                .reset_index()
+                .rename(columns={"_lead_date": "data_entrada"})
+            )
+            origin_summary = origin_summary.merge(origin_finance, on=["_origin", "data_entrada"], how="outer")
+        else:
+            origin_summary["contratos"] = None
+            origin_summary["valor_liberado"] = None
     else:
         origin_summary["cpfs_pos_lead"] = None
         origin_summary["contratos"] = None
@@ -667,13 +677,23 @@ def build_dashboard_data(
     origin_summary = origin_summary.rename(columns={"_origin": "origem"})
     for column in ["leads", "cpfs_utilizaveis"]:
         origin_summary[column] = origin_summary[column].fillna(0).astype(int)
-    if matched_postlead is not None:
+    if matched_postlead is not None and production is not None and "nu_contrato" in production.columns:
         for column in ["cpfs_pos_lead", "contratos", "valor_liberado"]:
             origin_summary[column] = origin_summary[column].fillna(0)
         origin_summary["taxa_pos_lead"] = origin_summary["cpfs_pos_lead"] / origin_summary["cpfs_utilizaveis"].replace(0, 1)
         origin_summary["ticket_medio"] = origin_summary["valor_liberado"] / origin_summary["contratos"].replace(0, 1)
     else:
-        origin_summary["taxa_pos_lead"] = None
+        if matched_postlead is None:
+            origin_summary["cpfs_pos_lead"] = None
+        else:
+            origin_summary["cpfs_pos_lead"] = origin_summary["cpfs_pos_lead"].fillna(0)
+        if matched_postlead is not None:
+            origin_summary["taxa_pos_lead"] = (
+                origin_summary["cpfs_pos_lead"]
+                / origin_summary["cpfs_utilizaveis"].replace(0, 1)
+            )
+        else:
+            origin_summary["taxa_pos_lead"] = None
         origin_summary["ticket_medio"] = None
     origin_summary = origin_summary[["data_entrada", "origem", "leads", "cpfs_utilizaveis", "cpfs_pos_lead", "taxa_pos_lead", "contratos", "valor_liberado", "ticket_medio"]].sort_values(["data_entrada", "origem"])
     views: dict[str, DashboardView] = {}
@@ -686,6 +706,7 @@ def build_dashboard_data(
             matched_postlead,
             selected_summary.reset_index(drop=True),
             production is not None,
+            production is not None and "nu_contrato" in production.columns,
             store_options,
         )
 
